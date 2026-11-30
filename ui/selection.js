@@ -4,8 +4,8 @@
 //
 // picks: {
 //   selected,   // switcher key: config name, or device name for a keyboard not in the config
-//   userPicked, // a pick in the switcher (or the KeyLay key) wins over "follow the active
-//               // keyboard" until the cheat sheet is opened again
+//   userPicked, // a pick in the switcher (or the KeyLay key) temporarily overrides the tray
+//   activeId,   // the device shown in the tray at the last render
 //   preview,    // layer index clicked in the layer row; null follows the keyboard
 //   liveLayer,  // the keyboard's layer when last drawn, to drop the preview when it changes
 // }
@@ -23,30 +23,27 @@ function entriesOf(snapshot) {
   return entries;
 }
 
-// The keyboard to show and its live layer, with the picks updated for it: without a pick (or
-// when the picked keyboard is gone) it follows the keyboard whose layer changed last, and a
-// layer preview ends when the keyboard changes layer.
+// Follow the tray when its active device changes. Between changes, the switcher can preview
+// another keyboard. A layer preview belongs to the keyboard and live layer it started on.
 function select(snapshot, picks) {
   const entries = entriesOf(snapshot);
+  const active = snapshot.devices[0];
+  const activeId = active?.id ?? null;
   let { selected, userPicked, preview, liveLayer } = picks;
-  if (!userPicked || !entries.some((e) => e.key === selected)) {
-    const active = snapshot.devices[0];
-    selected = active ? active.key : (entries[0]?.key ?? null);
-  }
+  const activeChanged = picks.activeId !== undefined && picks.activeId !== activeId;
+  userPicked = userPicked && !activeChanged && entries.some((e) => e.key === selected);
+  if (!userPicked) selected = active?.key ?? entries[0]?.key ?? null;
   const entry = entries.find((e) => e.key === selected) ?? null;
   const device = deviceFor(snapshot, selected);
   const live = device?.layer ?? null;
-  if (live !== liveLayer) {
-    liveLayer = live;
-    preview = null;
-  }
+  if (activeChanged || selected !== picks.selected || live !== liveLayer) preview = null;
   return {
     entries,
     entry,
     keyboard: entry?.keyboard ?? null,
     device,
     live,
-    picks: { selected, userPicked, preview, liveLayer },
+    picks: { selected, userPicked, activeId, preview, liveLayer: live },
   };
 }
 

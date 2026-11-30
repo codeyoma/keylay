@@ -15,7 +15,9 @@ first letter on a color per layer, with a battery bar; the tooltip has the detai
 
 Click the icon to open the cheat sheet:
 
-- a keyboard switcher, the link (USB, Bluetooth or not connected), pin and close;
+- a keyboard switcher, the link (USB, Bluetooth or not connected), pin and close.
+  The cheat sheet follows the keyboard shown in the menu bar or tray. You can preview another
+  keyboard until the active keyboard changes or you reopen the cheat sheet from the menu bar;
 - the layer name with its layer color, the other active layers, and a gauge per battery.
   Dongle, Left, and Right appear in that order, followed by other labels in firmware order;
 - a row of all layers: click one to preview its keys, click again to follow the keyboard;

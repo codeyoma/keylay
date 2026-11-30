@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { select, shownLayer, previewAfterClick } = require("../../ui/selection.js");
 
 const keyboard = (name) => ({ name, layers: [] });
-const device = (key, layer, configured = true) => ({ key, name: key, keyboard: configured ? key : null, layer });
+const device = (key, layer, configured = true) => ({ id: key, key, name: key, keyboard: configured ? key : null, layer });
 const snapshot = (keyboards, devices) => ({ keyboards: keyboards.map(keyboard), devices });
 const fresh = { selected: null, userPicked: false, preview: null, liveLayer: undefined };
 
@@ -15,12 +15,27 @@ test("follows the keyboard whose layer changed last", () => {
   assert.equal(view.live, 2);
 });
 
-test("a pick in the switcher wins until the picked keyboard is gone", () => {
+test("a pick in the switcher holds while the active device stays the same", () => {
   const s = snapshot(["Sweep", "Mona"], [device("Mona", 2)]);
-  const picked = { ...fresh, selected: "Sweep", userPicked: true };
+  const picked = { ...select(s, fresh).picks, selected: "Sweep", userPicked: true };
   assert.equal(select(s, picked).picks.selected, "Sweep");
   const gone = snapshot(["Mona"], [device("Mona", 2)]);
   assert.equal(select(gone, picked).picks.selected, "Mona");
+});
+
+test("a tray device change ends a manual keyboard or layer preview", () => {
+  const devices = [device("Mona", 0), device("Sweep", 0), device("Charybdis", 0)];
+  const keyboards = ["Mona", "Sweep", "Charybdis"];
+  const initial = select(snapshot(keyboards, devices), fresh).picks;
+  const picked = { ...initial, selected: "Charybdis", userPicked: true, preview: 3 };
+  const next = snapshot(keyboards, [devices[1], devices[0], devices[2]]);
+  for (const picks of [picked, { ...initial, preview: 3 }]) {
+    const view = select(next, picks);
+    assert.equal(view.device, devices[1]);
+    assert.equal(view.picks.selected, "Sweep");
+    assert.equal(view.picks.userPicked, false);
+    assert.equal(view.picks.preview, null);
+  }
 });
 
 test("without connected keyboards it shows the first configured one, with no live layer", () => {
