@@ -16,7 +16,8 @@ first letter on a color per layer, with a battery bar; the tooltip has the detai
 Click the icon to open the cheat sheet:
 
 - a keyboard switcher, the link (USB, Bluetooth or not connected), pin and close;
-- the layer name with its layer color, the other active layers, and a gauge per battery;
+- the layer name with its layer color, the other active layers, and a gauge per battery.
+  Dongle, Left, and Right appear in that order, followed by other labels in firmware order;
 - a row of all layers: click one to preview its keys, click again to follow the keyboard;
 - the keymap: the keyboard's keymap-drawer SVG with its geometry kept (column stagger,
   angled thumb keys, combos), restyled; the key that holds a layer takes that layer's color;
@@ -49,11 +50,11 @@ The keyboards stay connected to the OS as usual; the app only reads from them.
 The cheat sheet is the keymap-drawer SVG of each keyboard, loaded from a URL or a file. Its
 layer order is the firmware's, so it also names the layers.
 
-The app checks the URLs every 15 minutes and whenever the cheat sheet opens (at most once a
-minute), with the ETag of the copy it has: GitHub answers 304 with no body when nothing
-changed. A pushed SVG shows up within about 5-20 minutes (GitHub caches raw files for 5
-minutes); Reload checks right away. The last copy and its ETag are kept in the cache folder,
-so the app starts with it and works offline.
+By default, the app checks keymaps every 15 minutes and when the cheat sheet opens if there
+has been no check in the past minute. Click **Check for a newer keymap** in the cheat sheet
+to check the selected keyboard's source immediately. If the SVG changed, the cheat sheet
+updates in place. The app keeps the last downloaded copy and its ETag in the cache folder
+so it can start offline and make conditional requests.
 
 ## Firmware
 

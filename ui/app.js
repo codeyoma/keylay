@@ -4,6 +4,7 @@
 const state = {
   snapshot: null,
   picks: { selected: null, userPicked: false, preview: null, liveLayer: undefined }, // selection.js
+  keymapCheck: null,
   mode: read("mode", "current"),
   sheetFor: undefined, // "name#revision" of the SVG in #sheet
   svg: null,
@@ -43,7 +44,7 @@ async function render() {
   renderChips(device, keyboard);
   renderFooter(snapshot, keyboard);
   $("pin").setAttribute("aria-pressed", String(snapshot.pinned));
-  await renderSheet(keyboard, device);
+  await renderSheet(keyboard);
 }
 
 function linkHtml(device) {
@@ -77,6 +78,12 @@ function renderTopBar(snapshot, entries, entry, device) {
   );
 }
 
+const batteryOrder = ["dongle", "left", "right"];
+const batteryRank = ({ label }) => {
+  const index = batteryOrder.indexOf(label.trim().toLowerCase());
+  return index < 0 ? batteryOrder.length : index;
+};
+
 function renderHero(device, keyboard, entry) {
   const bar = $("layer-bar");
   const name = $("layer-name");
@@ -106,8 +113,9 @@ function renderHero(device, keyboard, entry) {
     detail.textContent = "Not connected · pick a layer below";
   }
 
+  const batteries = [...(device?.batteries ?? [])].sort((a, b) => batteryRank(a) - batteryRank(b));
   $("batteries").replaceChildren(
-    ...(device?.batteries ?? []).map((b) => {
+    ...batteries.map((b) => {
       const el = document.createElement("div");
       const level = b.level;
       el.className = "battery" + (level == null ? "" : level < 20 ? " bad" : level < 40 ? " warn" : "");
@@ -152,18 +160,25 @@ function renderChips(device, keyboard) {
 
 function renderFooter(snapshot, keyboard) {
   const source = keyboard?.source ?? "";
+  const check = state.keymapCheck;
+  const checking = check?.pending && check.keyboard === keyboard?.name;
+  const button = $("reload");
+  button.disabled = Boolean(check?.pending) || !source.trim();
+  button.classList.toggle("spinning", Boolean(checking));
   $("source-icon").innerHTML = sourceIcon(source);
   const checked = $("checked");
-  const error = snapshot.configError ?? keyboard?.keymapError ?? null;
+  const checkError = check?.keyboard === keyboard?.name ? check?.error : null;
+  const error = checking ? null : checkError ?? snapshot.configError ?? keyboard?.keymapError;
   checked.classList.toggle("error", Boolean(error));
   checked.title = error ?? source;
-  if (error) checked.textContent = error;
+  if (checking) checked.textContent = "Checking keymap…";
+  else if (error) checked.textContent = error;
   else if (!keyboard) checked.textContent = "Not in the config";
   else if (keyboard.checkedAt) checked.textContent = `Keymap checked ${ago(keyboard.checkedAt)}`;
   else checked.textContent = keyboard.hasKeymap ? "Keymap from the saved copy" : "No keymap";
 }
 
-async function renderSheet(keyboard, device) {
+async function renderSheet(keyboard) {
   const sheet = $("sheet");
   // The revision changes when the app downloads a newer SVG, which redraws the sheet.
   const key = keyboard ? `${keyboard.name}#${keyboard.revision}#${keyboard.hasKeymap}` : null;
@@ -204,7 +219,7 @@ async function renderSheet(keyboard, device) {
     state.labels = state.groups.map((g) => box(g, () => true));
     state.frame = commonFrame(state.groups, state.boxes);
   }
-  showLayer(device?.layer ?? null);
+  showLayer(state.picks.liveLayer ?? null);
 }
 
 // Bounding box of a layer group's children that pass `keep`, in SVG coordinates
@@ -353,13 +368,19 @@ $("close").addEventListener("click", () => invoke("hide_popover"));
 dragsWindow(document.querySelector(".topbar"));
 $("config").addEventListener("click", () => invoke("open_settings"));
 $("reload").addEventListener("click", async () => {
-  const button = $("reload");
-  if (button.classList.contains("spinning")) return;
-  button.classList.add("spinning");
+  if (!state.snapshot || state.keymapCheck?.pending) return;
+  const { keyboard } = select(state.snapshot, state.picks);
+  if (!keyboard?.source.trim()) return;
+  const check = { keyboard: keyboard.name, pending: true, error: null };
+  state.keymapCheck = check;
+  renderFooter(state.snapshot, keyboard);
   try {
-    await invoke("reload");
+    await invoke("refresh_keymap", { keyboard: keyboard.name });
+  } catch (error) {
+    check.error = `Could not check keymap: ${error}`;
   } finally {
-    button.classList.remove("spinning");
+    check.pending = false;
+    renderFooter(state.snapshot, select(state.snapshot, state.picks).keyboard);
   }
 });
 

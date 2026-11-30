@@ -136,6 +136,16 @@ impl Store {
         changed
     }
 
+    /// Updates one keyboard without resetting the schedule for the rest.
+    pub fn refresh_keyboard(&self, keyboard: impl FnOnce() -> Result<KeyboardConfig, String>) -> Result<(), String> {
+        let _check = self.last_check.lock().unwrap();
+        let keyboard = keyboard()?;
+        let previous = self.all().get(&keyboard.name).cloned();
+        let (keymap, _) = update(&keyboard, previous.as_ref(), &self.cache_dir, self.reader.as_ref());
+        self.keymaps.write().unwrap().insert(keyboard.name, keymap);
+        Ok(())
+    }
+
     /// Whether a check ran in the last `age`, or is running now.
     pub fn checked_within(&self, age: Duration) -> bool {
         match self.last_check.try_lock() {
@@ -337,6 +347,29 @@ mod tests {
         assert!(store.refresh(&kbs));
         assert_eq!(store.all()["Test"].revision, first + 1);
         assert_eq!(store.all()["Test"].layers, vec!["Base", "Lower"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn checking_one_keyboard_updates_only_its_keymap() {
+        let dir = temp_dir("one-keyboard");
+        let fake = Arc::new(Fake::default());
+        let store = Store::with_reader(dir.clone(), Box::new(fake.clone()));
+        let selected = keyboard(URL);
+        let other = KeyboardConfig { name: "Other".into(), ..keyboard(URL) };
+        fake.answer(body(r#"<g class="layer-Base"></g>"#, "\"a\""));
+        store.refresh(&[selected.clone(), other]);
+        let before = store.all().clone();
+
+        let svg = r#"<g class="layer-Lower"></g>"#;
+        fake.answer(body(svg, "\"b\""));
+        store.refresh_keyboard(|| Ok(selected)).unwrap();
+
+        assert_eq!(fake.etags.lock().unwrap().len(), 3);
+        assert_eq!(store.all()["Other"], before["Other"]);
+        assert_eq!(store.all()["Test"].layers, ["Lower"]);
+        assert_eq!(store.all()["Test"].revision, before["Test"].revision + 1);
+        assert_eq!(store.svg("Test").as_deref(), Some(svg));
         let _ = std::fs::remove_dir_all(dir);
     }
 

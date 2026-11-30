@@ -67,9 +67,11 @@ fn get_keymap_svg(hub: State<'_, Arc<Hub>>, keyboard: String) -> Option<String> 
 }
 
 #[tauri::command]
-async fn reload(hub: State<'_, Arc<Hub>>) -> Result<(), String> {
+async fn refresh_keymap(hub: State<'_, Arc<Hub>>, keyboard: String) -> Result<(), String> {
     let hub = hub.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || hub.reload()).await.map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || hub.refresh_keymap(&keyboard))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -99,7 +101,7 @@ fn main() {
             get_snapshot,
             preview_title,
             get_keymap_svg,
-            reload,
+            refresh_keymap,
             open_config,
             get_config,
             save_config,

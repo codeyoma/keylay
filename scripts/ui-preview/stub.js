@@ -15,9 +15,14 @@
   const KEYMAP = "https://raw.githubusercontent.com/codeyoma/keyboard-zmk-sweep/main/sweep_keymap.svg";
   const COLORS = ["#8A8F98", "#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#14B8A6"];
   const layerNames = (svg) => [...new Set([...svg.matchAll(/class="layer-([^"]+)"/g)].map((m) => m[1]))];
-  // The keymap, and its layer names, are read once from GitHub
-  const keymap = fetch(KEYMAP).then((r) => r.text());
-  const layers = keymap.then(layerNames);
+  const fetchKeymap = async (options) => {
+    const response = await fetch(KEYMAP, options);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.text();
+  };
+  let keymap = fetchKeymap();
+  let revision = 1;
+  let checkedAt = Date.now();
 
   const config = {
     titleFormat: "{layer} {battery}",
@@ -50,20 +55,17 @@
     status: "",
     link: params.has("battery") ? "Bluetooth" : "USB",
   };
-  layers.then((names) => {
-    device.layerName = names[1] ?? "Layer 1";
-    device.status = `${params.has("battery") ? "Bluetooth" : "USB"} · ${device.layerName}`;
-  });
-
   const snapshot = async () => {
-    const names = await layers;
+    const names = layerNames(await keymap);
+    device.layerName = names[1] ?? "Layer 1";
+    device.status = `${device.link} · ${device.layerName}`;
     return {
       devices: params.has("off") ? [] : [device],
       keyboards: config.keyboards.map((k) => ({
         name: k.name,
-        revision: 1,
+        revision,
         source: k.keymap,
-        checkedAt: Date.now(),
+        checkedAt,
         layers: names.map((n, i) => k.layerNames[i]?.trim() || n),
       keymapLayers: names,
         hasKeymap: true,
@@ -87,6 +89,15 @@
     get_config: () => structuredClone(config),
     save_config: ({ config: next }) => Object.assign(config, next),
     get_keymap_svg: () => keymap,
+    refresh_keymap: async () => {
+      const next = await fetchKeymap({ cache: "no-store" });
+      if (next !== await keymap) {
+        keymap = Promise.resolve(next);
+        revision += 1;
+      }
+      checkedAt = Date.now();
+      emit("snapshot", await snapshot());
+    },
     check_keymap: async ({ source }) => layerNames(await (await fetch(source)).text()),
     // The real title comes from title.rs; the preview only shows which parts are in it
     preview_title: ({ format }) => format,

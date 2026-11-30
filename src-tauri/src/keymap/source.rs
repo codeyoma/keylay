@@ -49,7 +49,14 @@ fn fetch(url: &str, etag: Option<&str>) -> Result<Fetched, String> {
         .max_redirects(0)
         .build()
         .into();
-    let mut request = agent.get(url);
+    let uri: ureq::http::Uri = url.parse().map_err(|e| format!("{url}: {e}"))?;
+    let github_raw = uri.host().is_some_and(|host| host.eq_ignore_ascii_case("raw.githubusercontent.com"));
+    let mut request = agent.get(uri).header("Cache-Control", "no-cache");
+    // Use a new URL for each GitHub Raw check so a cached response cannot mask an update.
+    // Scheduled checks use the same rule so they cannot restore an older cached copy.
+    if github_raw {
+        request = request.query("keylay_check", crate::devices::now_ms().to_string());
+    }
     if let Some(etag) = etag {
         request = request.header("If-None-Match", etag);
     }

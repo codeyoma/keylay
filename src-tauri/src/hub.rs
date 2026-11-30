@@ -156,6 +156,18 @@ impl Hub {
         self.notify();
     }
 
+    /// Checks the keyboard shown in the cheat sheet and publishes its new keymap.
+    pub fn refresh_keymap(&self, name: &str) -> Result<(), String> {
+        self.keymaps.refresh_keyboard(|| {
+            self.config.read().unwrap().keyboards.iter()
+                .find(|keyboard| keyboard.name == name && !keyboard.keymap.trim().is_empty())
+                .cloned()
+                .ok_or_else(|| format!("No keymap configured for {name}"))
+        })?;
+        self.notify();
+        Ok(())
+    }
+
     /// Checks the keymaps in the background now, then every `keymap_check_minutes` (a
     /// setting, 0 = never, so it is read again every minute).
     pub fn start_keymap_checks(self: &Arc<Self>) {
