@@ -9,7 +9,7 @@ const DEFAULT_CONFIG: &str = include_str!("../default-config.json");
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
-    /// Menu bar text on macOS. `{keyboard}`, `{layer}` and `{battery}` are replaced.
+    /// Menu bar content on macOS: `{keyboard}`, `{layer}` and `{battery}` bars.
     pub title_format: String,
     /// `{layer}` is cut or padded to this many characters, so the menu bar item keeps its
     /// width when the layer changes. 0 leaves the name as it is.

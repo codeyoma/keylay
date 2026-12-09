@@ -1,4 +1,4 @@
-//! The menu bar / tray icon. macOS shows the keyboard glyph plus a text title ("Lower 87%");
+//! The menu bar / tray icon. macOS shows the keyboard glyph plus a layer label and battery bars;
 //! Windows has no tray text, so it shows a layer badge and puts the details in the tooltip.
 
 use crate::hub::{Hub, Snapshot, Subscriber};
@@ -74,7 +74,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
 /// What the tray shows.
 #[derive(Debug, PartialEq, Clone)]
 struct Shown {
-    title: String,
+    title: Vec<title::TitlePart>,
     tooltip: String,
     badge: Option<(String, u8, Option<u8>)>,
 }
@@ -112,9 +112,10 @@ impl Subscriber for TrayView {
         if last.as_ref() == Some(&shown) {
             return;
         }
-        let _ = tray.set_tooltip(Some(&shown.tooltip));
         #[cfg(target_os = "macos")]
-        crate::menubar::set_title(&tray, shown.title.clone());
+        crate::menubar::set_content(&tray, shown.title.clone(), shown.tooltip.clone());
+        #[cfg(not(target_os = "macos"))]
+        let _ = tray.set_tooltip(Some(&shown.tooltip));
         #[cfg(not(target_os = "macos"))]
         if last.as_ref().map(|l| &l.badge) != Some(&shown.badge) {
             let image = match &shown.badge {
@@ -196,7 +197,10 @@ mod tests {
     fn the_tray_shows_the_first_keyboard() {
         let s = snapshot(vec![device("Sweep", Some(("Lower", 1)), Some(62)), device("Mona", None, Some(90))]);
         let shown = shown(&s);
-        assert_eq!(shown.title, "Lower\u{a0} \u{a0}62%");
+        assert_eq!(shown.title, [
+            title::TitlePart::Text("Lower\u{a0}".into()),
+            title::TitlePart::Batteries(vec![BatteryView { label: "Battery".into(), level: Some(62) }]),
+        ]);
         assert_eq!(shown.badge, Some(("Lower".into(), 1, Some(62))));
         assert_eq!(shown.tooltip, "Sweep: Lower (Battery 62%)\nMona (Battery 90%)");
     }
@@ -204,7 +208,7 @@ mod tests {
     #[test]
     fn no_keyboard_shows_an_empty_title() {
         let shown = shown(&snapshot(vec![]));
-        assert_eq!(shown.title, "");
+        assert!(shown.title.is_empty());
         assert_eq!(shown.badge, None);
         assert_eq!(shown.tooltip, "KeyLay: no keyboard");
     }

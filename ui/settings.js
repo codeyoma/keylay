@@ -334,8 +334,30 @@ let titleRequest = 0;
 async function renderTitlePreview() {
   const c = state.config;
   const request = ++titleRequest;
-  const title = await invoke("preview_title", { format: c.titleFormat, layerWidth: c.layerWidth });
-  if (request === titleRequest) $("mb-title").textContent = title;
+  const parts = await invoke("preview_title", { format: c.titleFormat, layerWidth: c.layerWidth });
+  if (request !== titleRequest) return;
+  $("mb-title").replaceChildren(...parts.map(({ kind, value }) => {
+    const part = document.createElement("span");
+    if (kind === "text") {
+      part.textContent = value;
+    } else {
+      part.className = "mb-batteries";
+      for (const { label, level } of value) {
+        const bar = document.createElement("span");
+        bar.className = "mb-battery";
+        bar.classList.toggle("dongle", label.trim().toLowerCase() === "dongle");
+        bar.title = `${label}: ${level == null ? "Unknown" : `${level}%`}`;
+        if (level != null) {
+          const fill = document.createElement("span");
+          fill.style.height = `${Math.min(level, 100)}%`;
+          fill.classList.toggle("low", level < 20);
+          bar.append(fill);
+        }
+        part.append(bar);
+      }
+    }
+    return part;
+  }));
 }
 
 function renderGeneral() {

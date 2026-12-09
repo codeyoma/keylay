@@ -19,10 +19,11 @@ tokio = { version = "1.54.1", features = ["time", "macros", "sync"] }
 ureq = { version = "3.5.1", default-features = false, features = ["native-tls", "gzip"] }
 uuid = "1.29.2"
 
-# The menu bar title in a monospaced font (same versions as tray-icon uses)
+# Native menu bar rendering (same AppKit versions as tray-icon uses)
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAttributedString", "NSButton", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "NSAccessibility", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "block2", "NSAttributedString", "NSBezierPath", "NSButton", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSGraphicsContext", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSText", "NSTextAttachment", "NSView", "NSAccessibility", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAttributedString", "NSDictionary", "NSString"] }
 
 [target.'cfg(not(windows))'.dependencies]

@@ -7,9 +7,9 @@ A menu bar (macOS) and tray (Windows) app for QMK and ZMK keyboards. It shows:
 - a keymap cheat sheet: the keys of the current layer, or of every layer, drawn by
   [keymap-drawer](https://github.com/caksoylar/keymap-drawer).
 
-On macOS the menu bar shows a keyboard icon and the layer and lowest battery level as text,
-e.g. `Lower   62%`. The text is monospaced and the layer name is cut or padded to 6
-characters (`layerWidth`), so the menu bar item keeps its width when the layer changes.
+On macOS the menu bar shows a keyboard icon, the active layer, and vertical battery bars.
+The layer name is left-aligned in a monospaced font and fits six characters by default
+(`layerWidth`), so the menu bar item keeps its width when the layer changes.
 Windows trays cannot show text, so the icon becomes a badge: the layer's
 first letter on a color per layer, with a battery bar; the tooltip has the details.
 
@@ -145,10 +145,12 @@ solid) and an open settings window all switch to the file's version.
   "Peripheral 1", or "Battery" for one).
 - `layerNames`: renames, by layer position; an empty entry keeps the keymap's name
   (`["", "", "Down"]` renames only layer 2). Also names the layers when there is no SVG.
-- `titleFormat` (macOS menu bar): `{keyboard}`, `{layer}`, `{battery}` (the lowest level,
-  always 4 characters), separated by spaces. The settings window writes it from the Shown
-  row; other text in it is dropped the next time the Shown row changes there (a drag or a
-  click).
+- `titleFormat` controls the macOS menu bar. Use `{keyboard}`, `{layer}`, and `{battery}`.
+  The battery token shows one vertical bar per battery. Labels named Dongle, Left, and Right
+  determine the display order. Other labels follow in firmware order. Low levels are red,
+  and an empty track represents an unknown level or 0%. Hover over the item for exact
+  percentages. The settings window writes this format from the Shown row and drops custom
+  text when you change that row.
 - `layerWidth`: characters for `{layer}`; longer names end in `…` (`Colemak` becomes
   `Colem…`). 0 shows names as they are.
 

@@ -2,20 +2,22 @@
  * KeyLay: reports the active layer and the battery levels to the KeyLay menu bar app
  * through a small GATT service. See firmware/PROTOCOL.md in the KeyLay project.
  *
- * The state characteristic is readable and sends a notification whenever the layer state or
- * a battery level changes. The &keylay behavior (the KeyLay key in the keymap) sends a
- * command on the same characteristic that opens or closes the app's cheat sheet. On a split keyboard this runs on the central only; peripheral
- * battery levels need CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING.
+ * The state characteristic is readable and notifies subscribed hosts of changes. The &keylay
+ * behavior sends an open or close command on the same characteristic. On split keyboards,
+ * this runs on the central only. Peripheral battery levels need
+ * CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING.
  *
  * SPDX-License-Identifier: MIT
  */
 
+#include <string.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/byteorder.h>
 
 #include <drivers/behavior.h>
@@ -45,7 +47,9 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define KEYLAY_MAX_BATTERIES 4
 #define KEYLAY_MAX_LEN (KEYLAY_HEADER_LEN + KEYLAY_MAX_BATTERIES)
 
-/* Retry delay when the Bluetooth stack has no buffer for a notification */
+/* Group nearby state changes without pushing the first event's deadline back. */
+#define KEYLAY_STATE_WINDOW_MS 40
+/* Retry delay when the Bluetooth stack has no buffer for a notification. */
 #define KEYLAY_RETRY_MS 100
 
 #define KEYLAY_SERVICE_UUID                                                                       \
@@ -93,11 +97,17 @@ static ssize_t keylay_read_state(struct bt_conn *conn, const struct bt_gatt_attr
 
 static void keylay_notify_work_cb(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(keylay_notify_work, keylay_notify_work_cb);
+static atomic_t keylay_notifications_enabled;
+static atomic_t keylay_initial_state_pending;
 
 static void keylay_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value) {
     if (value == BT_GATT_CCC_NOTIFY) {
-        /* Send the current state right away to a host that just subscribed */
+        /* A new subscription needs a snapshot even if the previous one saw the same state. */
+        atomic_set(&keylay_initial_state_pending, 1);
+        atomic_set(&keylay_notifications_enabled, 1);
         k_work_reschedule(&keylay_notify_work, K_NO_WAIT);
+    } else {
+        atomic_clear(&keylay_notifications_enabled);
     }
 }
 
@@ -110,14 +120,31 @@ BT_GATT_SERVICE_DEFINE(keylay_svc, BT_GATT_PRIMARY_SERVICE(BT_UUID_DECLARE_128(K
                                    BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT));
 
 static void keylay_notify_work_cb(struct k_work *work) {
+    static uint8_t last_state[KEYLAY_MAX_LEN];
+    static size_t last_state_len;
+
+    if (!atomic_get(&keylay_notifications_enabled)) {
+        return;
+    }
+    if (atomic_clear(&keylay_initial_state_pending)) {
+        last_state_len = 0;
+    }
+
     uint8_t state[KEYLAY_MAX_LEN];
     size_t state_len = keylay_build_state(state);
+    if (state_len == last_state_len && memcmp(state, last_state, state_len) == 0) {
+        return;
+    }
 
     /* NULL: every connection that subscribed. attrs[1] is the characteristic declaration. */
     int err = bt_gatt_notify(NULL, &keylay_svc.attrs[1], state, state_len);
-    if (err == -ENOMEM || err == -ENOBUFS) {
-        k_work_reschedule(&keylay_notify_work, K_MSEC(KEYLAY_RETRY_MS));
-    } else if (err && err != -ENOTCONN) {
+    if (err == 0) {
+        memcpy(last_state, state, state_len);
+        last_state_len = state_len;
+    } else if (err == -ENOMEM || err == -ENOBUFS) {
+        /* Keep a newer update's deadline if one was scheduled while sending. */
+        k_work_schedule(&keylay_notify_work, K_MSEC(KEYLAY_RETRY_MS));
+    } else if (err != -ENOTCONN) {
         LOG_DBG("KeyLay notification failed: %d", err);
     }
 }
@@ -162,8 +189,9 @@ BEHAVIOR_DT_INST_DEFINE(0, NULL, NULL, NULL, NULL, POST_KERNEL,
 #endif /* DT_HAS_COMPAT_STATUS_OKAY(DT_DRV_COMPAT) */
 
 static int keylay_listener(const zmk_event_t *eh) {
-    /* Coalesces bursts (e.g. a tri-layer change): the work item sends the latest state */
-    k_work_reschedule(&keylay_notify_work, K_NO_WAIT);
+    if (atomic_get(&keylay_notifications_enabled)) {
+        k_work_schedule(&keylay_notify_work, K_MSEC(KEYLAY_STATE_WINDOW_MS));
+    }
     return ZMK_EV_EVENT_BUBBLE;
 }
 

@@ -607,9 +607,44 @@ input.narrow {
   filter: invert(1);
 }
 
+.mb-title,
+.mb-batteries {
+  display: inline-flex;
+  align-items: center;
+}
+
 .mb-title {
+  gap: 7px;
   font: 13px var(--mono);
+  text-align: left;
   white-space: pre;
+}
+
+.mb-batteries {
+  gap: 2.5px;
+}
+
+.mb-battery {
+  display: flex;
+  align-items: end;
+  width: 4px;
+  height: 13px;
+  overflow: hidden;
+  border-radius: 1.5px;
+  background: rgb(242 242 243 / 0.22);
+}
+
+.mb-battery.dongle:not(:last-child) {
+  margin-right: 2.5px;
+}
+
+.mb-battery > span {
+  width: 100%;
+  background: currentColor;
+}
+
+.mb-battery > .low {
+  background: var(--bad);
 }
 
 .mb-clock {

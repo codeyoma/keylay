@@ -58,7 +58,7 @@ pub struct DeviceView {
     pub link: &'static str,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatteryView {
     pub label: String,

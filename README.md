@@ -14,7 +14,7 @@ cheat sheet of every layer.
   <img src="docs/images/06-settings.jpg" width="49%" alt="Set it up in a window, not a JSON file" />
 </p>
 
-- **Menu bar**: the layer name, always 6 characters wide, and the lowest battery. On
+- **Menu bar**: the layer name and one vertical bar per battery. On
   Windows, a badge in the layer's color.
 - **Cheat sheet**: your keymap-drawer SVG, column stagger and all. Click a layer to preview it.
 - **QMK and ZMK**: a small firmware hook reports the layer, over USB raw HID (QMK) or

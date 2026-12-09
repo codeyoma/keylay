@@ -1,6 +1,4 @@
-//! The menu bar title: the layer name cut or padded to a fixed width, and the lowest battery
-//! in 4 characters, so the title keeps its width as layers change and batteries drain. The
-//! settings window previews the title through [`preview`], so there is one set of rules.
+//! Builds the menu bar content shared by AppKit and the settings preview.
 
 use crate::devices::{BatteryView, DeviceView, Transport};
 
@@ -8,27 +6,44 @@ use crate::devices::{BatteryView, DeviceView, Transport};
 /// the space cleanup below leaves alone.
 const PAD: char = '\u{00A0}';
 
-pub fn title(format: &str, layer_width: usize, device: &crate::devices::DeviceView) -> String {
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum TitlePart {
+    Text(String),
+    Batteries(Vec<BatteryView>),
+}
+
+pub fn title(format: &str, layer_width: usize, device: &DeviceView) -> Vec<TitlePart> {
     let layer = device.layer_name.as_deref().map(|l| fit(l, layer_width)).unwrap_or_default();
-    // Always 4 characters ("  5%", " 62%", "100%"), so the width holds as the battery drains.
-    let battery = device
-        .lowest_battery()
-        .map(|b| format!("{b:>3}%").replace(' ', &PAD.to_string()))
-        .unwrap_or_default();
-    // A keyboard without layer reports shows its name, so the title is not just "87%".
     let format = if device.layer.is_none() && !format.contains("{keyboard}") {
         format!("{{keyboard}} {format}")
     } else {
         format.to_string()
     };
-    format
-        .replace("{keyboard}", device.display_name())
-        .replace("{layer}", &layer)
-        .replace("{battery}", &battery)
-        .split(' ')
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut batteries = device.batteries.clone();
+    batteries.sort_by_key(|battery| match battery.label.trim().to_ascii_lowercase().as_str() {
+        "dongle" => 0,
+        "left" => 1,
+        "right" => 2,
+        _ => 3,
+    });
+    let mut parts = Vec::new();
+    for (index, text) in format.split("{battery}").enumerate() {
+        if index != 0 && !batteries.is_empty() {
+            parts.push(TitlePart::Batteries(batteries.clone()));
+        }
+        let text = text
+            .replace("{keyboard}", device.display_name())
+            .replace("{layer}", &layer)
+            .split(' ')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !text.is_empty() {
+            parts.push(TitlePart::Text(text));
+        }
+    }
+    parts
 }
 
 /// Cuts or pads a layer name to `width` characters: "Lower" becomes "Lower ", "Colemak"
@@ -47,7 +62,7 @@ fn fit(name: &str, width: usize) -> String {
 
 /// The title for the settings preview: the shown keyboard's, or a sample one when no keyboard
 /// is connected.
-pub fn preview(format: &str, layer_width: usize, device: Option<&DeviceView>) -> String {
+pub fn preview(format: &str, layer_width: usize, device: Option<&DeviceView>) -> Vec<TitlePart> {
     let sample;
     let device = match device {
         Some(d) => d,
@@ -61,7 +76,10 @@ pub fn preview(format: &str, layer_width: usize, device: Option<&DeviceView>) ->
                 layer: Some(1),
                 layer_name: Some("Lower".into()),
                 layer_mask: 0b10,
-                batteries: vec![BatteryView { label: "Battery".into(), level: Some(62) }],
+                batteries: [("Dongle", 87), ("Left", 54), ("Right", 12)]
+                    .into_iter()
+                    .map(|(label, level)| BatteryView { label: label.into(), level: Some(level) })
+                    .collect(),
                 status: String::new(),
                 link: "Bluetooth",
             };
@@ -101,24 +119,39 @@ mod tests {
     }
 
     #[test]
-    fn title_has_the_same_length_for_every_layer() {
-        let fmt = "{layer} {battery}";
-        let a = title(fmt, 6, &device(Some(("yoma", 0)), &[Some(100), Some(62)]));
-        let b = title(fmt, 6, &device(Some(("Scroll", 8)), &[Some(5)]));
-        assert_eq!(a, "yoma\u{a0}\u{a0} \u{a0}62%");
-        assert_eq!(b, "Scroll \u{a0}\u{a0}5%");
-        assert_eq!(a.chars().count(), b.chars().count());
+    fn title_has_the_same_leading_text_with_or_without_batteries() {
+        let format = "{layer} {battery}";
+        let expected = TitlePart::Text("Base\u{a0}\u{a0}".into());
+        let without_battery = title(format, 6, &device(Some(("Base", 0)), &[]));
+        let with_battery = title(format, 6, &device(Some(("Base", 0)), &[Some(50)]));
+        assert_eq!(without_battery, vec![expected.clone()]);
+        assert_eq!(with_battery[0], expected);
+        assert!(matches!(with_battery[1], TitlePart::Batteries(_)));
     }
 
     #[test]
-    fn title_without_battery_or_layer() {
-        assert_eq!(title("{layer} {battery}", 6, &device(Some(("Base", 0)), &[])), "Base\u{a0}\u{a0}");
-        assert_eq!(title("{layer} {battery}", 6, &device(None, &[Some(87)])), "Sweep \u{a0}87%");
+    fn batteries_are_sorted_by_role_not_firmware_order() {
+        let mut device = device(Some(("Raise", 1)), &[Some(12), Some(87), None]);
+        for (battery, label) in device.batteries.iter_mut().zip(["Right", "Dongle", "Left"]) {
+            battery.label = label.into();
+        }
+        let parts = title("{layer} {battery}", 6, &device);
+        let TitlePart::Batteries(batteries) = &parts[1] else { panic!("expected batteries") };
+        assert_eq!(batteries.iter().map(|b| b.level).collect::<Vec<_>>(), [Some(87), None, Some(12)]);
+        device.batteries.remove(1);
+        let parts = title("{layer} {battery}", 6, &device);
+        let TitlePart::Batteries(batteries) = &parts[1] else { panic!("expected batteries") };
+        assert_eq!(batteries.iter().map(|b| b.label.as_str()).collect::<Vec<_>>(), ["Left", "Right"]);
     }
 
     #[test]
     fn preview_uses_a_sample_keyboard_when_none_is_connected() {
-        assert_eq!(preview("{keyboard} {layer} {battery}", 6, None), "Sweep Lower\u{a0} \u{a0}62%");
-        assert_eq!(preview("{layer}", 6, Some(&device(Some(("Num", 2)), &[]))), "Num\u{a0}\u{a0}\u{a0}");
+        let parts = preview("{keyboard} {layer} {battery}", 6, None);
+        assert_eq!(parts[0], TitlePart::Text("Sweep Lower\u{a0}".into()));
+        assert!(matches!(&parts[1], TitlePart::Batteries(batteries) if batteries.len() == 3));
+        assert_eq!(
+            preview("{layer}", 6, Some(&device(Some(("Num", 2)), &[Some(87)]))),
+            vec![TitlePart::Text("Num\u{a0}\u{a0}\u{a0}".into())],
+        );
     }
 }

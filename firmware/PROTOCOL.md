@@ -1,6 +1,6 @@
 # KeyLay protocol
 
-The keyboard reports its state; the app only listens (and, over USB, asks once).
+The app reads the initial state on connection and then listens for reports.
 
 ## State message
 
@@ -51,9 +51,12 @@ know are ignored.
 
 - Service `9f3c0001-5b2e-4a6d-8f1c-3e7a2b9d4c60`
 - Characteristic `9f3c0002-5b2e-4a6d-8f1c-3e7a2b9d4c60`: read and notify, encrypted link
-  required. It holds the state message. A notification is sent whenever the layer state or
-  a battery level changes, and right after the host subscribes. The KeyLay key sends a
-  command message as a notification on the same characteristic.
+  required. It holds the state message. When notifications are enabled, the keyboard
+  sends its current state immediately. After that, the first layer or battery event
+  schedules a snapshot 40 ms later, combining nearby changes. The keyboard skips the
+  notification if the snapshot matches its last successful one. With notifications
+  disabled, layer and battery events do not schedule work for this service.
+  The KeyLay key sends its command immediately on the same characteristic.
 
 Keyboards without the service still show their battery levels when they have the standard
 Battery Service (`0x180F`), as long as they are in the app's config.

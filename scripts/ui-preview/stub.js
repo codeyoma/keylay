@@ -37,9 +37,9 @@
 
   const batteries = params.has("battery")
     ? [
-        { label: "Central", level: 90 },
-        { label: "Peripheral 1", level: 40 },
-        { label: "Peripheral 2", level: 15 },
+        { label: "Dongle", level: 90 },
+        { label: "Left", level: 40 },
+        { label: "Right", level: 15 },
       ]
     : [];
   const device = {
@@ -99,8 +99,18 @@
       emit("snapshot", await snapshot());
     },
     check_keymap: async ({ source }) => layerNames(await (await fetch(source)).text()),
-    // The real title comes from title.rs; the preview only shows which parts are in it
-    preview_title: ({ format }) => format,
+    preview_title: ({ format, layerWidth }) => {
+      const layer = device.layerName;
+      const padded = !layerWidth ? layer : layer.length > layerWidth
+        ? layer.slice(0, layerWidth - 1) + "…" : layer.padEnd(layerWidth, "\u00A0");
+      return format.split(/(\{battery\})/).flatMap((part) => {
+        if (part === "{battery}") {
+          return batteries.length ? [{ kind: "batteries", value: batteries }] : [];
+        }
+        const value = part.replaceAll("{keyboard}", device.key).replaceAll("{layer}", padded).replace(/^ +| +$/g, "");
+        return value ? [{ kind: "text", value }] : [];
+      });
+    },
     get_login: () => false,
   };
 

@@ -52,7 +52,7 @@ fn open_settings(app: AppHandle) {
 
 /// The menu bar title for a format, for the settings preview
 #[tauri::command]
-fn preview_title(hub: State<'_, Arc<Hub>>, format: String, layer_width: usize) -> String {
+fn preview_title(hub: State<'_, Arc<Hub>>, format: String, layer_width: usize) -> Vec<title::TitlePart> {
     title::preview(&format, layer_width, hub.snapshot().devices.first())
 }
 
